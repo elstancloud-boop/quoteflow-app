@@ -24,6 +24,7 @@ app.get('/api/state',(q,s)=>s.json({email:q.u.email,suppliers:q.u.suppliers,rfqs
 app.post('/api/suppliers',wrap((q,s)=>{const l=q.body.list||[];for(const x of l){if(x.email&&!q.u.suppliers.find(y=>y.email===x.email.toLowerCase()))q.u.suppliers.push({name:x.name||x.email,email:x.email.toLowerCase(),category:x.category||''})}S.save();s.json(q.u.suppliers)}));
 app.delete('/api/suppliers/:email',(q,s)=>{q.u.suppliers=q.u.suppliers.filter(x=>x.email!==q.params.email);S.save();s.json(q.u.suppliers)});
 
+app.post('/api/discover',wrap(async(q,s)=>s.json(await require('./lib/discover').discover(q.body))));
 app.post('/api/rfqs',wrap((q,s)=>{const b=q.body;if(!b.items?.trim())throw new Error('Add items');
  const r={id:id(),ref:'RFQ-'+Date.now().toString().slice(-6),category:b.category,items:b.items,notes:b.notes||'',location:b.location||'',due:b.due||'',company:b.company||'',
  invites:(b.suppliers||[]).map(e=>({email:e,status:'draft',sentAt:null,followups:0,quote:null,missing:[],messages:[]})),created:Date.now(),autoFollowup:!!b.autoFollowup};
