@@ -1,0 +1,20 @@
+{
+  "name": "quoteflow-app",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "express": "^5.3.0",
+    "imapflow": "^2.15.2",
+    "mailparser": "^3.15.9",
+    "nodemailer": "^11.1.0",
+    "pdf-parse": "^1.1.1",
+    "xlsx": "^0.18.5"
+  }
+}
