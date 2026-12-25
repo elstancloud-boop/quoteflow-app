@@ -21,20 +21,23 @@ app.post('/api/mail/save',wrap(async(q,s)=>{const b=q.body;q.u.mail={...b,pass:S
 app.get('/api/mail',(q,s)=>s.json(q.u.mail?{...q.u.mail,pass:undefined,connected:true}:{connected:false}));
 
 app.get('/api/state',(q,s)=>s.json({email:q.u.email,suppliers:q.u.suppliers,rfqs:q.u.rfqs,llm:!!process.env.LLM_API_KEY}));
-app.post('/api/suppliers',wrap((q,s)=>{const l=q.body.list||[];for(const x of l){if(x.email&&!q.u.suppliers.find(y=>y.email===x.email.toLowerCase()))q.u.suppliers.push({name:x.name||x.email,email:x.email.toLowerCase(),category:x.category||''})}S.save();s.json(q.u.suppliers)}));
+app.post('/api/suppliers',wrap((q,s)=>{const l=q.body.list||[];for(const x of l){if(x.email&&!q.u.suppliers.find(y=>y.email===x.email.toLowerCase()))q.u.suppliers.push({name:x.name||x.email,email:x.email.toLowerCase(),category:x.category||'',site:x.site||undefined,snippet:x.snippet||undefined})}S.save();s.json(q.u.suppliers)}));
 app.delete('/api/suppliers/:email',(q,s)=>{q.u.suppliers=q.u.suppliers.filter(x=>x.email!==q.params.email);S.save();s.json(q.u.suppliers)});
 
 app.post('/api/discover',wrap(async(q,s)=>s.json(await require('./lib/discover').discover(q.body))));
 app.post('/api/rfqs',wrap((q,s)=>{const b=q.body;if(!b.items?.trim())throw new Error('Add items');
  const r={id:id(),ref:'RFQ-'+Date.now().toString().slice(-6),category:b.category,items:b.items,notes:b.notes||'',location:b.location||'',due:b.due||'',company:b.company||'',
- invites:(b.suppliers||[]).map(e=>({email:e,status:'draft',sentAt:null,followups:0,quote:null,missing:[],messages:[]})),created:Date.now(),autoFollowup:!!b.autoFollowup};
+ invites:(b.suppliers||[]).map(e=>({email:e,status:'draft',sentAt:null,followups:0,quote:null,missing:[],messages:[]})),created:Date.now(),autoFollowup:!!b.autoFollowup,language:b.language||'English'};
  q.u.rfqs.unshift(r);S.save();s.json(r)}));
-const mailText=(r,inv,sup,kind,miss)=>{const n=sup?.name||inv.email;
- if(kind==='rfq')return`Dear ${n},\n\nPlease send us your best quotation for the following (ref ${r.ref}):\n\n${r.items.split('\n').filter(Boolean).map((l,i)=>`${i+1}. ${l}`).join('\n')}\n\nDelivery location: ${r.location||'TBC'}\nQuote needed by: ${r.due||'as soon as possible'}\n${r.notes?'Specs / requirements: '+r.notes+'\n':''}\nPlease include: unit price and currency, minimum order quantity, lead time, delivery cost, payment terms, quote validity, and any relevant certificates.\n\nPlease keep the reference ${r.ref} in the subject line when you reply.\n\nThank you,\n${r.company}`;
+const mailText=(r,inv,sup,kind,miss,intro)=>{const n=sup?.name||inv.email;
+ if(kind==='rfq')return`Dear ${n},\n\n${intro?intro+'\n\n':''}Please send us your best quotation for the following (ref ${r.ref}):\n\n${r.items.split('\n').filter(Boolean).map((l,i)=>`${i+1}. ${l}`).join('\n')}\n\nDelivery location: ${r.location||'TBC'}\nQuote needed by: ${r.due||'as soon as possible'}\n${r.notes?'Specs / requirements: '+r.notes+'\n':''}\nPlease include: unit price and currency, minimum order quantity, lead time, delivery cost, payment terms, quote validity, and any relevant certificates.\n\nPlease keep the reference ${r.ref} in the subject line when you reply.\n\nThank you,\n${r.company}`;
  if(kind==='followup')return`Dear ${n},\n\nA gentle reminder on our request ${r.ref}. Could you please share your quotation${r.due?' by '+r.due:' at your earliest convenience'}?\n\nThank you,\n${r.company}`;
  return`Dear ${n},\n\nThank you for your quotation on ${r.ref}. To complete our comparison, please confirm the following missing details:\n\n${miss.map(m=>'- '+m).join('\n')}\n\nThank you,\n${r.company}`};
 // preview of drafts
-app.get('/api/rfqs/:id/drafts',wrap((q,s)=>{const r=rfq(q.u,q.params.id);s.json(r.invites.map(inv=>({email:inv.email,subject:`Request for quotation ${r.ref}`,text:mailText(r,inv,q.u.suppliers.find(x=>x.email===inv.email),'rfq')})))}));
+app.get('/api/rfqs/:id/drafts',wrap(async(q,s)=>{const r=rfq(q.u,q.params.id);const C=require('./lib/compose');
+ const out=await Promise.all(r.invites.filter(i=>i.status==='draft').map(async inv=>{const sup=q.u.suppliers.find(x=>x.email===inv.email)||{name:inv.email,email:inv.email};
+  const intro=await C.intro({rfq:r,supplier:sup,language:r.language});
+  return{email:inv.email,tailored:!!intro,subject:`Request for quotation ${r.ref}`,text:mailText(r,inv,sup,'rfq',null,intro)}}));S.save();s.json(out)}));
 // APPROVED send (user clicked send in UI)
 app.post('/api/rfqs/:id/send',wrap(async(q,s)=>{const r=rfq(q.u,q.params.id),c=creds(q.u),res=[];
  for(const inv of r.invites.filter(i=>i.status==='draft')){const text=(q.body.edits||{})[inv.email]||mailText(r,inv,q.u.suppliers.find(x=>x.email===inv.email),'rfq');
