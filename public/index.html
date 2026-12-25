@@ -1,0 +1,74 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QuoteFlow</title>
+<style>*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,Segoe UI,Arial,sans-serif;color:#1a1f2b;background:#f6f7f9}
+header{background:#fff;border-bottom:1px solid #e2e5ea;padding:10px 22px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}h1{font:600 18px Georgia,serif;margin:0}
+nav button{border:0;background:none;padding:8px 10px;font:inherit;cursor:pointer;border-bottom:2px solid transparent;color:#555}nav button.on{color:#0b5fff;border-color:#0b5fff;font-weight:600}
+main{max-width:1080px;margin:18px auto;padding:0 14px}.card{background:#fff;border:1px solid #e2e5ea;border-radius:8px;padding:16px;margin-bottom:14px}
+label{display:block;font-weight:600;font-size:13px;margin:10px 0 3px}input,select,textarea{width:100%;padding:7px;border:1px solid #cdd2da;border-radius:6px;font:inherit}textarea{min-height:80px}
+button.p{background:#0b5fff;color:#fff;border:0;padding:8px 14px;border-radius:6px;cursor:pointer;font:inherit;margin-top:10px}button.s{background:#fff;border:1px solid #cdd2da;padding:4px 9px;border-radius:6px;cursor:pointer;font:inherit}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid #e8eaee;padding:6px;text-align:left;vertical-align:top}th{background:#fafbfc}
+.tag{font-size:12px;padding:1px 7px;border-radius:10px;background:#eee}.complete{background:#e0f4e6}.incomplete{background:#fff0c9}.sent{background:#e0ecff}.draft{background:#eee}.rerequested,.followed{background:#efe5ff}.noresp{background:#fde0e0}
+.m{color:#6b7280;font-size:13px}.best{background:#e8f6ec}.msg{padding:8px 12px;border-radius:6px;margin:8px 0;background:#eef3ff}.err{background:#ffe8e8}
+.cat{display:inline-block;border:1px solid #cdd2da;border-radius:16px;padding:2px 10px;margin:2px;cursor:pointer;font-size:13px}.cat.on{background:#0b5fff;color:#fff}
+pre{white-space:pre-wrap;background:#fafbfc;border:1px solid #e2e5ea;border-radius:6px;padding:8px;font:13px system-ui}input.e{padding:3px;font-size:13px}@media(max-width:700px){.row{grid-template-columns:1fr}}</style></head><body>
+<header><h1>QuoteFlow</h1><nav id="nav"></nav><span id="mstat" class="m"></span></header><main id="v"></main>
+<script>
+const CATS=["Oil & Gas","Office supplies","IT & telecom","Furniture","Construction materials","Electrical & lighting","Industrial machinery & tools","Raw materials & chemicals","Fuels & lubricants","Food & agriculture","Medical & lab","Cleaning, safety, PPE","Vehicles & transport","Apparel & textiles","Services"];
+const $=s=>document.querySelector(s),api=async(u,m='GET',b)=>{const r=await fetch('/api'+u,{method:m,headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined});const j=await r.json();if(r.status==401&&j.error=='login'){const e=new Error('login');e.login=1;throw e}if(!r.ok)throw new Error(j.error||'Error');return j};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let st={},mail={},tab='rfqs',cur=null,newCat='';
+const NAV=[['rfqs','RFQs'],['new','New RFQ'],['sup','Suppliers'],['mail','Mailbox']];
+const note=(t,e)=>{const d=document.createElement('div');d.className='msg'+(e?' err':'');d.textContent=t;$('#v').prepend(d);setTimeout(()=>d.remove(),9000)};
+async function load(){try{st=await api('/state');mail=await api('/mail')}catch(e){if(e.login)return vAuth();throw e}$('#mstat').innerHTML=(mail.connected?'Mailbox: '+esc(mail.user):'Mailbox not connected')+' &middot; '+esc(st.email)+' <button class="s" onclick="api(\'/logout\',\'POST\').then(load)">Log out</button>';
+ $('#nav').innerHTML=NAV.map(n=>`<button class="${tab==n[0]?'on':''}" onclick="go('${n[0]}')">${n[1]}</button>`).join('');render()}
+const go=t=>{tab=t;cur=null;load()};
+function render(){({rfqs:vList,new:vNew,sup:vSup,mail:vMail,rfq:vRfq})[cur?'rfq':tab]()}
+function vAuth(){$('#nav').innerHTML='';$('#mstat').textContent='';$('#v').innerHTML=`<div class="card" style="max-width:420px;margin:30px auto"><h2>QuoteFlow</h2><p class="m">Send supplier RFQs from your own company email, read the replies, and compare quotes.</p><label>Email</label><input id="ae"><label>Password (8+ characters)</label><input id="ap" type="password"><button class="p" onclick="auth('login')">Log in</button> <button class="s" onclick="auth('signup')">Create account</button></div>`}
+async function auth(k){try{await api('/'+k,'POST',{email:$('#ae').value,password:$('#ap').value});load()}catch(e){note(e.message,1)}}
+// MAILBOX
+function vMail(){const m=mail;$('#v').innerHTML=`<div class="card"><h2>Connect your company email</h2><p class="m">Works with any provider (cPanel webmail, Zoho, Microsoft 365, Gmail...). Your password is encrypted and stored only on this computer. The app only reads emails whose subject contains an RFQ reference.</p>
+<div class="row"><div><label>Email address</label><input id="u" value="${esc(m.user||'')}" onblur="det()"></div><div><label>Password or app password</label><input id="pw" type="password" placeholder="${m.connected?'(saved)':''}"></div></div>
+<div class="row"><div><label>Your name (shown to suppliers)</label><input id="fn" value="${esc(m.fromName||'')}"></div><div></div></div>
+<div class="row"><div><label>IMAP host (incoming)</label><input id="ih" value="${esc(m.imapHost||'')}"></div><div><label>IMAP port</label><input id="ip" value="${m.imapPort||993}"></div>
+<div><label>SMTP host (outgoing)</label><input id="sh" value="${esc(m.smtpHost||'')}"></div><div><label>SMTP port</label><input id="sp" value="${m.smtpPort||465}"></div></div>
+<p class="m" id="hint"></p><button class="p" onclick="testMail()">Test connection</button> <button class="p" onclick="saveMail()">Save</button><div id="tr"></div></div>`}
+async function det(){const e=$('#u').value;if(!e.includes('@')||$('#ih').value)return;try{const d=await api('/mail/autodetect','POST',{email:e});$('#ih').value=d.imapHost;$('#ip').value=d.imapPort;$('#sh').value=d.smtpHost;$('#sp').value=d.smtpPort;$('#hint').textContent=d.note}catch(x){}}
+const mc=()=>({user:$('#u').value,pass:$('#pw').value,fromName:$('#fn').value,imapHost:$('#ih').value,imapPort:$('#ip').value,smtpHost:$('#sh').value,smtpPort:$('#sp').value});
+async function testMail(){$('#tr').innerHTML='<p>Testing...</p>';try{const r=await api('/mail/test','POST',mc());$('#tr').innerHTML=`<p>Receiving (IMAP): <b>${esc(r.imap)}</b><br>Sending (SMTP): <b>${esc(r.smtp)}</b></p>`}catch(e){$('#tr').textContent=e.message}}
+async function saveMail(){if(!$('#pw').value)return note('Enter the password',1);await api('/mail/save','POST',mc());note('Saved');load()}
+// SUPPLIERS
+function vSup(){$('#v').innerHTML=`<div class="card"><h2>Suppliers</h2><p class="m">Find suppliers on: Alibaba, Made-in-China, IndiaMART, ThomasNet, Kompass, Jiji, NCDMB/Nigerian oil &amp; gas directories, LinkedIn, Google Maps, and your past suppliers.</p>
+<label>Paste list (name, email per line)</label><textarea id="bl" placeholder="Acme Valves, sales@acme.com"></textarea><button class="p" onclick="addSup()">Add</button>
+<table><tr><th>Name</th><th>Email</th><th></th></tr>${st.suppliers.map(s=>`<tr><td>${esc(s.name)}</td><td>${esc(s.email)}</td><td><button class="s" onclick="api('/suppliers/${encodeURIComponent(s.email)}','DELETE').then(load)">remove</button></td></tr>`).join('')}</table></div>`}
+async function addSup(){const list=$('#bl').value.split('\n').map(l=>{const m=l.match(/(.*?)[,;\t ]*([^\s,;]+@[^\s,;]+)/);return m&&{name:m[1].trim(),email:m[2]}}).filter(Boolean);await api('/suppliers','POST',{list});load()}
+// NEW RFQ
+function vNew(){$('#v').innerHTML=`<div class="card"><h2>New RFQ</h2><label>Category</label><div>${CATS.map(c=>`<span class="cat ${c==newCat?'on':''}" onclick="newCat='${c.replace(/'/g,"\\'")}';vNew()">${c}</span>`).join('')}</div>
+<div class="row"><div><label>Your company</label><input id="co" value="${esc(mail.fromName||'')}"></div><div><label>Delivery location</label><input id="lo"></div><div><label>Quotes needed by</label><input id="du" type="date"></div></div>
+<label>Items (one per line: item, quantity, unit)</label><textarea id="it" placeholder="2in gate valve API 6D, 50, pcs"></textarea><label>Specs / certificates / notes</label><textarea id="no"></textarea>
+<label>Send to suppliers</label>${st.suppliers.length?st.suppliers.map(s=>`<div><label style="font-weight:400"><input type="checkbox" class="sc" value="${esc(s.email)}" style="width:auto"> ${esc(s.name)} &lt;${esc(s.email)}&gt;</label></div>`).join(''):'<p class="m">Add suppliers first.</p>'}
+<label style="font-weight:400"><input type="checkbox" id="af" style="width:auto"> Send automatic follow-ups after 48h and 96h</label><button class="p" onclick="mkRfq()">Create and review emails</button></div>`}
+async function mkRfq(){try{const r=await api('/rfqs','POST',{category:newCat,company:$('#co').value,location:$('#lo').value,due:$('#du').value,items:$('#it').value,notes:$('#no').value,suppliers:[...document.querySelectorAll('.sc:checked')].map(x=>x.value),autoFollowup:$('#af').checked});cur=r.id;await load()}catch(e){note(e.message,1)}}
+// LIST
+function vList(){$('#v').innerHTML=`<div class="card"><h2>RFQs</h2>${st.rfqs.length?`<table><tr><th>Ref</th><th>Category</th><th>Suppliers</th><th>Status</th></tr>${st.rfqs.map(r=>{const c=k=>r.invites.filter(i=>i.status==k).length;return`<tr style="cursor:pointer" onclick="cur='${r.id}';load()"><td><b>${r.ref}</b></td><td>${esc(r.category)}</td><td>${r.invites.length}</td><td>${c('complete')} complete, ${c('incomplete')} incomplete, ${c('sent')} awaiting</td></tr>`}).join('')}</table>`:'<p>No RFQs yet.</p>'}</div>`}
+// RFQ DETAIL
+const F=[['price','Unit price'],['currency','Currency'],['moq','MOQ'],['lead','Lead time'],['freight','Freight'],['payment','Payment'],['validity','Valid'],['certs','Certificates']];
+const val=(q,k)=>q?.[k]?(typeof q[k]==='object'?q[k].value:q[k]):'';
+async function vRfq(){const r=st.rfqs.find(x=>x.id===cur);if(!r){cur=null;return render()}
+ const nums=r.invites.filter(i=>i.status==='complete'&&i.quote?.priceNum).map(i=>i.quote.priceNum),min=nums.length?Math.min(...nums):0;const cs=new Set(r.invites.filter(i=>i.quote?.currency).map(i=>i.quote.currency));
+ const drafts=r.invites.some(i=>i.status==='draft')?await api('/rfqs/'+r.id+'/drafts'):[];
+ $('#v').innerHTML=`<div class="card"><button class="s" onclick="go('rfqs')">&larr; all RFQs</button><h2>${r.ref} <span class="m">${esc(r.category)}</span></h2><pre>${esc(r.items)}</pre>
+${drafts.length?`<h3>1. Review and send</h3><p class="m">Nothing is sent until you click Send. You can edit each email.</p>${drafts.map(d=>`<b>${esc(d.email)}</b><textarea class="ed" data-e="${esc(d.email)}" style="min-height:140px">${esc(d.text)}</textarea>`).join('')}<button class="p" onclick="sendAll('${r.id}')">Send ${drafts.length} RFQ emails now</button>`:''}</div>
+<div class="card"><h3>2. Replies and comparison</h3><button class="p" style="margin:0 6px 10px 0" onclick="sync('${r.id}')">Check inbox for replies</button><span class="m">Matches replies by sender and the reference ${r.ref}. PDF and Excel attachments are read too.</span>
+${cs.size>1?'<p class="msg err">Quotes are in different currencies, so the lowest-price highlight is disabled.</p>':''}
+<table><tr><th>Supplier</th><th>Status</th>${F.map(f=>`<th>${f[1]}</th>`).join('')}<th></th></tr>${r.invites.map(i=>`<tr class="${cs.size<2&&i.status==='complete'&&i.quote?.priceNum==min?'best':''}"><td>${esc(i.email)}</td><td><span class="tag ${i.status.replace(' ','')}">${i.status}</span>${i.missing?.length?`<div class="m">Missing: ${esc(i.missing.join(', '))}</div>`:''}</td>
+${F.map(([k])=>`<td><input class="e" value="${esc(val(i.quote,k))}" title="${esc(i.quote?.[k]?.source||'')}" onchange="edit('${r.id}','${esc(i.email)}','${k}',this.value)"></td>`).join('')}
+<td style="white-space:nowrap">${i.status==='sent'||i.status==='rerequested'?`<button class="s" onclick="fu('${r.id}','${esc(i.email)}')">Remind</button>`:''}${i.status==='incomplete'?`<button class="s" onclick="rr('${r.id}','${esc(i.email)}')">Ask for missing</button>`:''}<button class="s" onclick="manual('${r.id}','${esc(i.email)}')">Paste reply</button></td></tr>`).join('')}</table>
+<p class="m">Hover a value to see the exact text it came from. Edit any cell to correct it. A supplier is "complete" only when price, currency, lead time, payment terms and validity are all present.</p><div id="rrbox"></div></div>`}
+async function sendAll(id){const edits={};document.querySelectorAll('.ed').forEach(t=>edits[t.dataset.e]=t.value);if(!confirm('Send these emails from your mailbox now?'))return;try{const r=await api('/rfqs/'+id+'/send','POST',{edits});const bad=r.filter(x=>x.error);note(bad.length?bad.map(b=>b.email+': '+b.error).join('; '):'Sent '+r.length+' emails',!!bad.length)}catch(e){note(e.message,1)}load()}
+async function sync(id){note('Checking inbox...');try{const r=await api('/rfqs/'+id+'/sync','POST');note(r.newReplies+' new replies read')}catch(e){note(e.message,1)}load()}
+async function fu(id,e){try{await api('/rfqs/'+id+'/followup/'+encodeURIComponent(e),'POST');note('Reminder sent')}catch(x){note(x.message,1)}load()}
+async function edit(id,e,f,v){await api('/rfqs/'+id+'/quote/'+encodeURIComponent(e),'PATCH',{field:f,value:v});load()}
+async function manual(id,e){const t=prompt('Paste the supplier reply, or type your call/WhatsApp notes:');if(!t)return;try{await api('/rfqs/'+id+'/manual/'+encodeURIComponent(e),'POST',{text:t})}catch(x){note(x.message,1)}load()}
+async function rr(id,e){const d=await api('/rfqs/'+id+'/rerequest/'+encodeURIComponent(e)+'/draft');$('#rrbox').innerHTML=`<h4>Ask ${esc(e)} for the missing details</h4><textarea id="rrt" style="min-height:140px">${esc(d.text)}</textarea><button class="p" onclick="rrSend('${id}','${esc(e)}')">Send</button>`}
+async function rrSend(id,e){try{await api('/rfqs/'+id+'/rerequest/'+encodeURIComponent(e),'POST',{text:$('#rrt').value});note('Sent')}catch(x){note(x.message,1)}load()}
+load();
+</script></body></html>
